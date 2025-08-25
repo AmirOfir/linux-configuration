@@ -1,0 +1,117 @@
+# ─── folder‐size function + alias ───────────────────────────────────
+# function (so we can pass it a directory argument)
+folder_size() {
+  # use first arg as dir, default to current dir if none given
+  local dir="${1:-.}"
+  # list each subfolder and count files in it
+  find "$dir" -mindepth 1 -maxdepth 1 -type d -print0 \
+    | xargs -0 -I{} bash -c \
+        'echo -n "$(basename "{}"): "; find "{}" -type f | wc -l'
+}
+
+# alias with hyphen so you can run `folder-size /path/to/dir`
+alias folder-size='folder_size | sort'
+
+function jump() {
+    case $1 in
+        1) cd ~/landmarks_data ;;
+        2) cd ~/yolov8 ;;
+        3) cd ~/pipelineevaluator ;;
+        4) cd ~/movies-annotation-tool ;;
+        *) echo "Unknown slot" ;;
+    esac
+}
+
+# Alternative to cd command https://superuser.com/questions/299694/is-there-a-directory-history-for-bash
+# cd --      list current history
+# cd -num    go to num directory
+# cd -       go to previous directory
+function cd ()
+{
+    local hnum=16;
+    local new_dir index dir cnt;
+    if ! [ $# -eq 0 ]; then
+        if [[ $# -eq 2 && $1 = "--" ]]; then
+            shift;
+        else
+            if ! {
+                [ $# -eq 1 ] && [[ $1 =~ ^(-[0-9]{,2}|-|--|[^-].*)$ ]]
+            }; then
+                builtin cd "$@";
+                return;
+            fi;
+        fi;
+    fi;
+    [ "$1" = "--" ] && {
+        dirs -v;
+        return
+    };
+    new_dir=${1:-$HOME};
+    if [[ "$new_dir" =~ ^-[0-9]{,2}$ ]]; then
+        index=${new_dir:1};
+        if [ -z "$index" ]; then
+            new_dir=$OLDPWD;
+        else
+            new_dir=$(dirs -l +$index) || return;
+        fi;
+    fi;
+    pushd -- "$new_dir" > /dev/null || return;
+    popd -n +$hnum &> /dev/null || true;
+    new_dir=$PWD cnt=1;
+    while dir=$(dirs -l +$cnt 2> /dev/null); do
+        if [ "$dir" = "$new_dir" ]; then
+            popd -n +$cnt > /dev/null;
+            continue;
+        fi;
+        let cnt++;
+    done
+}
+
+# command tmpy (my idea) that runs python script in detached tmux session with a <var_name> and redirects stdout+stderr to <var_name>.txt
+tmpy() {
+    if [ $# -lt 2 ]; then
+        echo "Usage: tmpy <python_script> <var_name>"
+        return 1
+    fi
+
+    local script="$1"
+    local var="$2"
+    local cwd="$PWD"
+    local logfile="$cwd/${var}.txt"
+    local logfile2="$cwd/${var}_2.txt"
+    local session="tmpy_${var}_$(date +%s)"
+    local now=$(date '+%Y-%m-%d %H:%M')
+
+    # Decide which logfile to use
+    if [ -f "$logfile" ]; then
+        logfile="$logfile2"
+        if [ -f "$logfile2" ]; then
+            # Append header separator if the backup exists
+            echo "==================================" >> "$logfile2"
+            echo "tmpy $script $var at $now" >> "$logfile2"
+            echo "==================================" >> "$logfile2"
+        else
+            echo "Main log exists. Logging to '$logfile2'"
+        fi
+    else
+        echo "Logging to '$logfile'"
+    fi
+
+    # Safely-quoted Python command with unbuffered output and tee
+    local cmd="PYTHONUNBUFFERED=1 python3 -u $(printf %q "$script") $(printf %q "$var") 2>&1 | tee -a $(printf %q "$logfile")"
+
+    # Start tmux in current dir
+    tmux new-session -d -s "$session" -c "$cwd" bash -lc "$cmd"
+
+    echo "Started '$script' with arg '$var' in tmux session '$session'"
+    echo "Follow live: tail -f $(printf %q "$logfile")"
+    echo "Attach: tmux attach -t $session"
+}
+
+function tmux-wait() {
+    while tmux list-sessions >/dev/null 2>&1; do
+        echo "Waiting for tmux sessions to close..."
+        sleep 2
+    done
+    echo "All tmux sessions are closed."
+}
