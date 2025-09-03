@@ -1,0 +1,14 @@
+# ~/.tcshrc
+
+#–– keep 1000 commands in memory
+set history = 1000
+
+#–– when exiting, write up to 1000 lines and merge with any existing file
+set savehist = (1000 merge)
+
+#–– explicitly name the history file (optional; default is ~/.history)
+set histfile = ~/.history
+
+if ( -r ~/.cshrc ) then
+    source ~/.cshrc
+endif
